@@ -64,7 +64,6 @@
         <button data-page="add"><i data-lucide="camera" class="action-icon camera"></i>Enviar<br>comprovativo</button>
         <button id="quick-add-manual-btn"><i data-lucide="plus" class="action-icon"></i>Novo<br>lançamento</button>
         <button data-page="reports"><i data-lucide="bar-chart-2" class="action-icon"></i>Resumo<br>mensal</button>
-        <button data-page="accounts"><i data-lucide="landmark" class="action-icon"></i>Contas<br>bancárias</button>
       </section>
 
       <section class="section-heading">
@@ -240,34 +239,6 @@
       </div>
     </section>
 
-    <!-- CONTAS BANCÁRIAS -->
-    <section class="mobile-view" id="accounts-view">
-      <header class="simple-header">
-        <div><p>OPEN BANKING</p><h1>Contas bancárias</h1></div>
-        <button class="round-button" id="open-bank-modal-btn" title="Ligar banco"><i data-lucide="plus" style="width:16px; height:16px;"></i></button>
-      </header>
-      <article class="mobile-bank-card">
-        <div class="mobile-bank-top">
-          <div class="bank-logo-mini">B</div>
-          <div>
-            <small>CONTA À ORDEM</small>
-            <h3>Banco de demonstração</h3>
-            <span class="mono">•••• 0812</span>
-          </div>
-        </div>
-        <div class="mobile-bank-balance">
-          <small>Saldo sincronizado</small>
-          <strong>€ 4.280,50</strong>
-        </div>
-        <div class="mobile-bank-foot">
-          <span><i></i> Sincronização automática ativa</span>
-        </div>
-      </article>
-      <div class="mobile-bank-actions">
-        <button class="mobile-secondary-btn" id="mobile-connect-another-bank">+ Ligar outra conta</button>
-      </div>
-    </section>
-
     <section class="mobile-view" id="settings-view">
       <header class="simple-header">
         <button class="back" data-page="home">‹</button>
@@ -328,13 +299,17 @@
       <button class="mobile-modal-close" id="close-menu-modal">×</button>
       <p class="mono-label">MENU</p>
       <div style="display: flex; flex-direction: column; gap: 12px; margin-top: 16px;">
-        <button class="profile-action-btn" data-page="settings" id="menu-btn-profile" style="background: #f2f7f5; color: #1d5140; justify-content: flex-start; padding: 16px; font-weight: 600;">
+        <button class="profile-action-btn" data-page="settings" id="menu-btn-profile" style="background: #f2f7f5; color: #1d5140; display: flex; align-items: center; justify-content: center; padding: 16px; font-weight: 600;">
           <i data-lucide="user" style="width: 20px; margin-right: 12px;"></i>
           Perfil e Definições
         </button>
-        <button class="profile-action-btn" id="menu-btn-whatsapp" style="background: #25D366; color: #fff; justify-content: flex-start; padding: 16px; font-weight: 600;">
-          <i data-lucide="message-circle" style="width: 20px; margin-right: 12px;"></i>
-          WhatsApp (Simulador)
+        <button class="profile-action-btn" id="menu-btn-whatsapp" disabled style="background: #e9edef; color: #8696a0; display: flex; align-items: center; justify-content: center; padding: 16px; font-weight: 600; cursor: not-allowed;">
+          <i data-lucide="message-circle" style="width: 20px; margin-right: 12px; color: #8696a0;"></i>
+          WhatsApp (Em breve)
+        </button>
+        <button class="profile-action-btn danger" id="menu-btn-logout" style="background: #fff5f5; color: #dc2626; border: 1px solid #fed7d7; display: flex; align-items: center; justify-content: center; padding: 16px; font-weight: 600; cursor: pointer;">
+          <i data-lucide="log-out" style="width: 20px; margin-right: 12px; color: #dc2626;"></i>
+          Sair
         </button>
       </div>
     </div>

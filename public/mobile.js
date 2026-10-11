@@ -246,6 +246,7 @@ const editModal = document.getElementById('mobile-edit-modal');
 const viewModal = document.getElementById('mobile-view-modal');
 const bankModal = document.getElementById('mobile-bank-modal');
 const profileModal = document.getElementById('mobile-profile-modal');
+const menuModal = document.getElementById('mobile-menu-modal');
 
 document.getElementById('mobile-filter-btn')?.addEventListener('click', () => {
   entryModal?.classList.add('show');
@@ -264,7 +265,36 @@ document.getElementById('close-bank-modal')?.addEventListener('click', () => ban
 document.getElementById('open-profile-btn')?.addEventListener('click', () => profileModal?.classList.add('show'));
 document.getElementById('close-profile-modal')?.addEventListener('click', () => profileModal?.classList.remove('show'));
 
-[entryModal, editModal, bankModal, profileModal].forEach(m => {
+document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+  menuModal?.classList.add('show');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+});
+document.getElementById('close-menu-modal')?.addEventListener('click', () => menuModal?.classList.remove('show'));
+
+document.getElementById('menu-btn-profile')?.addEventListener('click', () => {
+  menuModal?.classList.remove('show');
+  profileModal?.classList.add('show');
+});
+
+document.addEventListener('click', async (e) => {
+  const logoutBtn = e.target.closest('#menu-btn-logout');
+  if (logoutBtn) {
+    menuModal?.classList.remove('show');
+    if (window.CustomDialog && typeof window.CustomDialog.confirm === 'function') {
+      if (await window.CustomDialog.confirm('Tem a certeza que deseja sair da sua conta?')) {
+        localStorage.removeItem('auth_user');
+        window.location.reload();
+      }
+    } else {
+      if (confirm('Tem a certeza que deseja sair da sua conta?')) {
+        localStorage.removeItem('auth_user');
+        window.location.reload();
+      }
+    }
+  }
+});
+
+[entryModal, editModal, viewModal, bankModal, profileModal, menuModal].forEach(m => {
   m?.addEventListener('click', (e) => {
     if (e.target === m) m.classList.remove('show');
   });
@@ -506,11 +536,26 @@ document.getElementById('switch-desktop-btn')?.addEventListener('click', () => {
 });
 
 function showMobileToast(message) {
-  const toast = document.getElementById('mobile-toast');
-  if (!toast) return;
-  toast.textContent = message;
-  toast.classList.add('show');
-  setTimeout(() => toast.classList.remove('show'), 3500);
+  let type = "info";
+  let title = "Informação";
+  const msgLower = message.toLowerCase();
+  
+  if (msgLower.includes('erro') || msgLower.includes('expirada') || msgLower.includes('falha')) {
+    type = "error"; title = "Erro";
+  } else if (msgLower.includes('sucesso') || msgLower.includes('atualizado') || msgLower.includes('excluído') || msgLower.includes('guardado')) {
+    type = "success"; title = "Sucesso";
+  }
+  
+  if (window.CustomDialog && window.CustomDialog.toast) {
+    window.CustomDialog.toast(message, title, type);
+  } else {
+    // fallback
+    const toast = document.getElementById('mobile-toast');
+    if (!toast) return;
+    toast.textContent = message;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3500);
+  }
 }
 
 function renderMobileCurrentDate() {
@@ -536,15 +581,16 @@ if (mobileAuthToggle) {
   mobileAuthToggle.addEventListener('click', (e) => {
     e.preventDefault();
     mobileIsRegisterMode = !mobileIsRegisterMode;
+    const mobileAuthLabel = document.querySelector('.auth-box p') || document.getElementById('mobile-auth-label');
     if (mobileIsRegisterMode) {
-      mobileAuthLabel.textContent = 'REGISTO';
+      if (mobileAuthLabel) mobileAuthLabel.textContent = 'REGISTO';
       mobileAuthTitle.textContent = 'Criar uma conta';
       mobileAuthSubmit.textContent = 'Registar e Entrar';
       mobileAuthToggle.textContent = 'Já tem conta? Entrar';
-      mobileNameLabel.style.display = 'block';
+      mobileNameLabel.style.display = 'grid';
       mobileNameInput.required = true;
     } else {
-      mobileAuthLabel.textContent = 'ACESSO';
+      if (mobileAuthLabel) mobileAuthLabel.textContent = 'ACESSO';
       mobileAuthTitle.textContent = 'Finance App';
       mobileAuthSubmit.textContent = 'Entrar';
       mobileAuthToggle.textContent = 'Ainda não tem conta? Criar conta';
@@ -560,11 +606,16 @@ if (mobileLoginForm) {
     e.preventDefault();
     const email = document.getElementById('mobile-login-email').value;
     const pass = document.getElementById('mobile-login-pass').value;
+    const originalText = mobileAuthSubmit.textContent;
+    mobileAuthSubmit.textContent = 'Aguarde...';
+    mobileAuthSubmit.disabled = true;
     
     try {
       if (mobileIsRegisterMode) {
         const name = mobileNameInput.value;
         if (!name) {
+          mobileAuthSubmit.textContent = originalText;
+          mobileAuthSubmit.disabled = false;
           await window.CustomDialog.alert('Por favor, introduza o seu nome.');
           return;
         }
@@ -598,6 +649,9 @@ if (mobileLoginForm) {
       }
     } catch (err) {
       await window.CustomDialog.alert('Erro de comunicação com o servidor.');
+    } finally {
+      mobileAuthSubmit.textContent = originalText;
+      mobileAuthSubmit.disabled = false;
     }
   });
 }
@@ -610,7 +664,7 @@ function mobileLoginSuccess(user, token) {
   if (profileName) profileName.textContent = user.name;
   
   const homeTitle = document.querySelector('.mobile-header h1');
-  if (homeTitle) homeTitle.innerHTML = `Olá, ${user.name.split(' ')[0]} <span>✨</span>`;
+  if (homeTitle) homeTitle.innerHTML = `Olá, ${user.name.split(' ')[0]}`;
   
   document.querySelectorAll('.profile-photo').forEach(el => {
     el.textContent = user.name.charAt(0).toUpperCase();
@@ -628,7 +682,7 @@ if (savedAuthUserStr) {
     const profileName = document.querySelector('.profile-header-modal h3');
     if (profileName) profileName.textContent = savedAuthUser.name;
     const homeTitle = document.querySelector('.mobile-header h1');
-    if (homeTitle) homeTitle.innerHTML = `Olá, ${savedAuthUser.name.split(' ')[0]} <span>✨</span>`;
+    if (homeTitle) homeTitle.innerHTML = `Olá, ${savedAuthUser.name.split(' ')[0]}`;
     document.querySelectorAll('.profile-photo').forEach(el => {
       el.textContent = savedAuthUser.name.charAt(0).toUpperCase();
     });

@@ -150,7 +150,7 @@ html, body {
 }
 .quick-actions {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding: 21px 1px;
 }
@@ -1077,6 +1077,21 @@ html, body {
   background: #fff;
   border: 1px solid #cde2d7;
   color: #244238;
+}
+.profile-action-btn.danger {
+  background: #fff5f5;
+  color: #dc2626;
+  border: 1px solid #fed7d7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.profile-action-btn.danger:hover,
+.profile-action-btn.danger:active {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 body.auth-lock .mobile-app {

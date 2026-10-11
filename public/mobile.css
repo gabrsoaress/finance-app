@@ -6,15 +6,23 @@
   --cream: #f7f8f4;
   --line: #e5ebe7;
   --peach: #ed9275;
+  --bg: #dde5e1;
 }
 * {
   box-sizing: border-box;
 }
-body {
+html, body {
   margin: 0;
-  background: #dde5e1;
-  font-family: Manrope, Arial, sans-serif;
+  padding: 0;
+  font-family: 'Manrope', -apple-system, sans-serif;
+  background: var(--bg);
   color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  height: 100%;
+  width: 100vw;
+  overscroll-behavior-y: none;
+  touch-action: manipulation;
 }
 .mobile-app {
   max-width: 430px;
@@ -142,7 +150,7 @@ body {
 }
 .quick-actions {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   gap: 8px;
   padding: 21px 1px;
 }
@@ -828,7 +836,7 @@ body {
   border: 1px solid #d5e0da;
   border-radius: 8px;
   padding: 11px;
-  font: 12px Manrope;
+  font: 16px Manrope;
   color: var(--ink);
   background: #fbfdfc;
 }
@@ -910,7 +918,7 @@ body {
   border: 1px solid #d5e0da;
   border-radius: 8px;
   padding: 11px;
-  font: 12px Manrope;
+  font: 16px Manrope;
   color: var(--ink);
   width: 100%;
 }
@@ -1069,6 +1077,21 @@ body {
   background: #fff;
   border: 1px solid #cde2d7;
   color: #244238;
+}
+.profile-action-btn.danger {
+  background: #fff5f5;
+  color: #dc2626;
+  border: 1px solid #fed7d7;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 600;
+  transition: background-color 0.15s ease, transform 0.1s ease;
+}
+.profile-action-btn.danger:hover,
+.profile-action-btn.danger:active {
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 body.auth-lock .mobile-app {

@@ -265,7 +265,10 @@ document.getElementById('close-bank-modal')?.addEventListener('click', () => ban
 document.getElementById('open-profile-btn')?.addEventListener('click', () => profileModal?.classList.add('show'));
 document.getElementById('close-profile-modal')?.addEventListener('click', () => profileModal?.classList.remove('show'));
 
-document.getElementById('mobile-menu-btn')?.addEventListener('click', () => menuModal?.classList.add('show'));
+document.getElementById('mobile-menu-btn')?.addEventListener('click', () => {
+  menuModal?.classList.add('show');
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+});
 document.getElementById('close-menu-modal')?.addEventListener('click', () => menuModal?.classList.remove('show'));
 
 document.getElementById('menu-btn-profile')?.addEventListener('click', () => {
@@ -273,18 +276,22 @@ document.getElementById('menu-btn-profile')?.addEventListener('click', () => {
   profileModal?.classList.add('show');
 });
 
-document.getElementById('menu-btn-whatsapp')?.addEventListener('click', () => {
-  menuModal?.classList.remove('show');
-  let userId = 'demo-user';
-  const rawUser = window.localStorage.getItem('auth_user');
-  if (rawUser) {
-    try {
-      const u = JSON.parse(rawUser);
-      userId = u.id || u.user?.id || 'demo-user';
-    } catch(e){}
+document.addEventListener('click', async (e) => {
+  const logoutBtn = e.target.closest('#menu-btn-logout');
+  if (logoutBtn) {
+    menuModal?.classList.remove('show');
+    if (window.CustomDialog && typeof window.CustomDialog.confirm === 'function') {
+      if (await window.CustomDialog.confirm('Tem a certeza que deseja sair da sua conta?')) {
+        localStorage.removeItem('auth_user');
+        window.location.reload();
+      }
+    } else {
+      if (confirm('Tem a certeza que deseja sair da sua conta?')) {
+        localStorage.removeItem('auth_user');
+        window.location.reload();
+      }
+    }
   }
-  const whatsappUrl = `/simulator.html`;
-  window.open(whatsappUrl, '_blank');
 });
 
 [entryModal, editModal, viewModal, bankModal, profileModal, menuModal].forEach(m => {

@@ -895,11 +895,8 @@ app.get(/(.*)/, (req, res, next) => {
   res.sendFile(path.join(root, defaultPage));
 });
 
-if (process.env.VERCEL || process.env.NODE_ENV === 'production') {
-  module.exports = app;
-} else {
-  const PORT = process.env.PORT || 8080;
-  app.listen(PORT, () => {
-    console.log(`🚀 Servidor Fluxo REST a correr localmente em http://localhost:${PORT}`);
-  });
-}
+const PORT = process.env.PORT || 8080;
+app.listen(PORT, () => {
+  console.log(`🚀 Servidor Fluxo REST a correr localmente em http://localhost:${PORT}`);
+});
+module.exports = app;
