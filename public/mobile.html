@@ -16,7 +16,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="mobile.css" />
+  <link rel="stylesheet" href="mobile.css?v=12" />
 </head>
 <body class="auth-lock">
   <!-- TELA DE LOGIN MOBILE -->
@@ -67,8 +67,8 @@
       </section>
 
       <section class="section-heading">
-        <div><p>ESTE MÊS</p><h2>Resumo financeiro</h2></div>
-        <button class="month-selector">Setembro ⌄</button>
+        <div><p id="home-period-label">ESTE MÊS</p><h2>Resumo financeiro</h2></div>
+        <select class="month-selector" id="mobile-month-selector" aria-label="Selecionar mês" style="font-size:11px;font-weight:700;outline:none;cursor:pointer;"></select>
       </section>
 
       <div class="month-stats">
@@ -163,6 +163,66 @@
             </select>
           </label>
 
+          <!-- Toggle Recorrência -->
+          <label class="recurrence-toggle-card" for="manual-recurring">
+            <div class="recurrence-toggle-info">
+              <span class="recurrence-icon"><i data-lucide="repeat" style="width:16px;height:16px;"></i></span>
+              <div>
+                <strong>Lançamento recorrente</strong>
+                <small>Repetir este valor todos os meses nas contas e projeções</small>
+              </div>
+            </div>
+            <span class="toggle-switch">
+              <input type="checkbox" id="manual-recurring" name="isRecurring">
+              <span class="toggle-slider"></span>
+            </span>
+          </label>
+
+          <!-- Card de Simulação de Saúde Financeira -->
+          <div class="projection-preview-card" id="manual-projection-card">
+            <div class="proj-preview-head">
+              <div>
+                <span class="proj-eyebrow">SIMULAÇÃO FUTURA</span>
+                <strong class="proj-title">Saúde financeira</strong>
+              </div>
+              <span class="health-badge neutral" id="manual-health-badge">Sem base</span>
+            </div>
+
+            <div class="proj-horizon-row">
+              <span id="manual-proj-base">Base fixa: € 0,00 rec. · € 0,00 desp.</span>
+              <div class="horizon-pills" id="manual-horizon-pills">
+                <button type="button" data-months="3">3m</button>
+                <button type="button" class="active" data-months="6">6m</button>
+                <button type="button" data-months="12">12m</button>
+              </div>
+            </div>
+
+            <div class="proj-metrics-grid">
+              <div class="proj-metric-box">
+                <small>Sobra / mês</small>
+                <b id="manual-proj-monthly">€ 0,00</b>
+                <span id="manual-proj-monthly-delta">Sem alteração</span>
+              </div>
+              <div class="proj-metric-box">
+                <small id="manual-proj-acc-label">Acumulado (6m)</small>
+                <b id="manual-proj-acc">€ 0,00</b>
+                <span id="manual-proj-rate">Margem: —</span>
+              </div>
+            </div>
+
+            <div class="proj-health-bar">
+              <div class="proj-health-track">
+                <i id="manual-proj-bar" style="width:0%"></i>
+              </div>
+              <div class="proj-health-scale">
+                <span>Comprometimento das receitas fixas</span>
+                <b id="manual-proj-commit">0%</b>
+              </div>
+            </div>
+
+            <p class="proj-preview-note" id="manual-proj-note">Introduza um valor para simular o impacto nas suas finanças mensais e futuras.</p>
+          </div>
+
           <p class="add-note" style="font-size:10px; color:#8ba398; text-align:center; line-height:1.4; margin:4px 0 8px;">* Faturas em moeda estrangeira são convertidas automaticamente usando a cotação oficial do dia da compra.</p>
 
           <button type="submit" style="background:#197a57; color:#fff; border:none; padding:14px; border-radius:8px; font-size:15px; font-weight:600; cursor:pointer;">Guardar lançamento</button>
@@ -237,6 +297,51 @@
           </div>
         </article>
       </div>
+
+      <!-- PROJEÇÃO FUTURA & RECORRÊNCIAS -->
+      <section class="mobile-projections-section">
+        <div class="section-heading">
+          <div><p>PROJEÇÃO FUTURA</p><h2>Recorrências e simulação</h2></div>
+          <div class="horizon-pills" id="mobile-proj-horizon">
+            <button type="button" data-months="6" class="active">6m</button>
+            <button type="button" data-months="12">12m</button>
+          </div>
+        </div>
+
+        <article class="projection-summary-card" id="mobile-proj-summary">
+          <div class="proj-preview-head">
+            <div>
+              <span class="proj-eyebrow">BASE MENSAL FIXA</span>
+              <strong class="proj-title" id="mob-proj-net">€ 0,00 / mês</strong>
+            </div>
+            <span class="health-badge neutral" id="mob-proj-health">Sem dados</span>
+          </div>
+          <div class="proj-metrics-grid" style="margin-top:10px;">
+            <div class="proj-metric-box">
+              <small>Receitas fixas</small>
+              <b class="inc" id="mob-proj-rec-inc">€ 0,00</b>
+            </div>
+            <div class="proj-metric-box">
+              <small>Despesas fixas</small>
+              <b class="exp" id="mob-proj-rec-exp">€ 0,00</b>
+            </div>
+          </div>
+        </article>
+
+        <div class="proj-subblock">
+          <h3>Lançamentos recorrentes ativos</h3>
+          <div id="mobile-recurring-list" class="recurring-mini-list">
+            <p class="empty-muted">Ainda sem lançamentos recorrentes.</p>
+          </div>
+        </div>
+
+        <div class="proj-subblock">
+          <h3>Evolução projetada mês a mês</h3>
+          <div id="mobile-projection-timeline" class="projection-timeline-list">
+            <p class="empty-muted">A calcular projeções...</p>
+          </div>
+        </div>
+      </section>
     </section>
 
     <section class="mobile-view" id="settings-view">
@@ -343,6 +448,26 @@
             <option>Outros</option>
           </select>
         </label>
+        <label class="recurrence-toggle-card compact" for="modal-recurring">
+          <div class="recurrence-toggle-info">
+            <span class="recurrence-icon"><i data-lucide="repeat" style="width:15px;height:15px;"></i></span>
+            <div>
+              <strong>Lançamento recorrente</strong>
+              <small>Repetir todos os meses</small>
+            </div>
+          </div>
+          <span class="toggle-switch">
+            <input type="checkbox" id="modal-recurring" name="isRecurring">
+            <span class="toggle-slider"></span>
+          </span>
+        </label>
+        <div class="projection-preview-card compact" id="modal-projection-card">
+          <div class="proj-preview-head">
+            <span class="proj-eyebrow">SAÚDE FINANCEIRA</span>
+            <span class="health-badge neutral" id="modal-health-badge">Sem base</span>
+          </div>
+          <p class="proj-preview-note" id="modal-proj-note" style="margin-top:6px;">Introduza um valor para simular o impacto nas suas recorrências.</p>
+        </div>
         <button class="mobile-submit-btn" type="submit">Guardar Lançamento</button>
       </form>
     </div>
@@ -419,6 +544,19 @@
             <option>Outros</option>
           </select>
         </label>
+        <label class="recurrence-toggle-card compact" for="mobile-edit-recurring">
+          <div class="recurrence-toggle-info">
+            <span class="recurrence-icon"><i data-lucide="repeat" style="width:15px;height:15px;"></i></span>
+            <div>
+              <strong>Lançamento recorrente</strong>
+              <small>Repetir todos os meses</small>
+            </div>
+          </div>
+          <span class="toggle-switch">
+            <input type="checkbox" id="mobile-edit-recurring">
+            <span class="toggle-slider"></span>
+          </span>
+        </label>
         <button class="mobile-submit-btn" type="submit">Atualizar Lançamento</button>
       </form>
     </div>
@@ -464,8 +602,8 @@
   </div>
 
   <div class="mobile-toast" id="mobile-toast">Comprovativo recebido. Vamos analisar os dados.</div>
-  <script src="api.js?v=11"></script>
-  <script src="dialog.js?v=11"></script>
-  <script src="mobile.js?v=11"></script>
+  <script src="api.js?v=12"></script>
+  <script src="dialog.js?v=12"></script>
+  <script src="mobile.js?v=12"></script>
 </body>
 </html>

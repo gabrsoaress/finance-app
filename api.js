@@ -28,8 +28,15 @@ const ApiService = {
     return await res.json();
   },
 
-  async getDashboard(year = 2026, month = 9) {
+  async getDashboard(year = new Date().getFullYear(), month = new Date().getMonth() + 1) {
     const res = await fetch(`${API_BASE}/dashboard?year=${year}&month=${month}`, {
+      headers: getAuthHeaders()
+    });
+    return await res.json();
+  },
+
+  async getProjections(months = 12, year = new Date().getFullYear(), month = new Date().getMonth() + 1) {
+    const res = await fetch(`${API_BASE}/projections?months=${months}&year=${year}&month=${month}`, {
       headers: getAuthHeaders()
     });
     return await res.json();
@@ -58,7 +65,7 @@ const ApiService = {
     return await res.json();
   },
 
-  async getPlanning(year = 2026, month = 9) {
+  async getPlanning(year = new Date().getFullYear(), month = new Date().getMonth() + 1) {
     const res = await fetch(`${API_BASE}/planning?year=${year}&month=${month}`, {
       headers: getAuthHeaders()
     });

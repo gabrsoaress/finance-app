@@ -18,7 +18,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css" />
+  <link rel="stylesheet" href="style.css?v=12" />
 </head>
 <body class="auth-lock">
   <section class="login-screen" id="login-screen">
@@ -77,7 +77,7 @@
 
       <section class="view" id="transactions"><div class="overview-row"><div><p class="section-label">LANÇAMENTOS</p><h2>Todos os movimentos</h2></div><button class="new-entry" id="new-entry-alt">+ Novo lançamento</button></div><article class="panel"><div class="filter-row"><button class="filter active" data-kind="all">Todos</button><button class="filter" data-kind="income">Receitas</button><button class="filter" data-kind="expense">Despesas</button><div></div><select class="period" id="transactions-period" style="appearance: none; -webkit-appearance: none; background: #fff; border: 1px solid #e8ecea; padding: 6px 30px 6px 12px; border-radius: 20px; font-size: 13px; font-weight: 600; color: #0a1d16; cursor: pointer; outline: none; background-image: url('data:image/svg+xml;utf8,<svg xmlns=&quot;http://www.w3.org/2000/svg&quot; width=&quot;16&quot; height=&quot;16&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;%230a1d16&quot; stroke-width=&quot;2&quot; stroke-linecap=&quot;round&quot; stroke-linejoin=&quot;round&quot;><polyline points=&quot;6 9 12 15 18 9&quot;></polyline></svg>'); background-repeat: no-repeat; background-position: right 8px center;"><option value="2026-08">Agosto 2026</option><option value="2026-09" selected>Setembro 2026</option><option value="2026-10">Outubro 2026</option></select></div><div class="transaction-table full" id="all-transactions"></div></article></section>
 
-      <section class="view" id="reports"><div class="overview-row"><div><p class="section-label">RELATÓRIOS</p><h2>Uma visão clara das suas finanças</h2></div><button class="new-entry">⇩ Exportar PDF</button></div><div class="report-grid"><article class="panel report-card"><span class="report-icon">▤</span><h3>Resumo mensal</h3><p>Receitas, despesas e saldo de setembro.</p><button>Gerar relatório →</button></article><article class="panel report-card"><span class="report-icon peach">◔</span><h3>Comparativo mensal</h3><p>Compare os últimos 6 meses.</p><button>Gerar relatório →</button></article></div><article class="panel insight"><span>✦</span><div><p class="section-label">INSIGHT DO MÊS</p><h3>A alimentação representa 29% das suas despesas.</h3><p>É a sua maior categoria este mês, € 120 acima do habitual.</p></div><button class="link-button">Ver detalhes →</button></article></section>
+      <section class="view" id="reports"><div class="overview-row"><div><p class="section-label">RELATÓRIOS</p><h2>Uma visão clara das suas finanças</h2></div><button class="new-entry">⇩ Exportar PDF</button></div><div class="report-grid"><article class="panel report-card"><span class="report-icon">▤</span><h3>Resumo mensal</h3><p>Receitas, despesas e saldo do mês.</p><button>Gerar relatório →</button></article><article class="panel report-card"><span class="report-icon peach">◔</span><h3>Comparativo mensal</h3><p>Compare os últimos 6 meses.</p><button>Gerar relatório →</button></article></div><article class="panel" id="desktop-projections-panel" style="margin-top:20px;"><div class="panel-head"><div><p class="section-label">PROJEÇÃO FUTURA</p><h3>Recorrências e saúde financeira</h3></div><div class="horizon-pills" id="desktop-proj-horizon"><button type="button" data-months="6" class="active">6 meses</button><button type="button" data-months="12">12 meses</button></div></div><div id="desktop-projections-content"><p style="color:#8a9993;font-size:12px;">A carregar projeções...</p></div></article><article class="panel insight" style="margin-top:20px;"><span>✦</span><div><p class="section-label">INSIGHT DO MÊS</p><h3>A alimentação representa 29% das suas despesas.</h3><p>É a sua maior categoria este mês, € 120 acima do habitual.</p></div><button class="link-button">Ver detalhes →</button></article></section>
 
       <section class="view" id="whatsapp"><div class="overview-row"><div><p class="section-label">INTEGRAÇÃO</p><h2>Central WhatsApp</h2></div></div><div class="whatsapp-layout"><article class="panel phone"><div class="phone-top"><span>‹</span><div class="wa-avatar">F</div><div><strong>Finance App</strong><small>exemplo de conversa</small></div><span class="phone-menu">⋮</span></div><div class="chat"><div class="chat-date">EXEMPLO</div><div class="message bot">Olá, Clara! Envie uma foto ou PDF de um comprovativo e eu trato do lançamento. <small>09:41 ✓✓</small></div><div class="message user"> <span class="file-icon">▧</span><div><b>recibo-continente.pdf</b><small>PDF · 184 KB</small></div><time>10:28</time></div><div class="message bot success">✓ Registei uma despesa de <b>€ 42,65</b> em Alimentação. Está correto? <div class="message-buttons"><button>✓ Sim, guardar</button><button>Editar</button></div><small>10:28</small></div><div class="chat-input"><input type="text" id="wa-text-input" placeholder="Escreva uma mensagem..." style="border:none;background:transparent;outline:none;flex:1;font-size:14px;padding:0 8px;"><button type="button" id="wa-send-btn" style="border:none;background:transparent;cursor:pointer;font-size:16px;">➤</button></div></article><article class="panel integration"><p class="section-label">COMO FUNCIONA</p><h3>O WhatsApp vira a sua porta de entrada financeira.</h3><ol><li><span>1</span><div><b>Envie um comprovativo</b><p>Foto, screenshot ou PDF pelo WhatsApp.</p></div></li><li><span>2</span><div><b>A Finance App lê e sugere</b><p>Valor, data, entidade e categoria são identificados.</p></div></li><li><span>3</span><div><b>Confirme em um toque</b><p>O lançamento entra no painel e atualiza os relatórios.</p></div></li></ol><div class="upload-zone" id="upload-zone"><input type="file" id="file-input" accept="image/*,.pdf" hidden><span>⌁</span><b>Simular envio de comprovativo</b><small>Imagem ou PDF</small></div></article></div></section>
       <section class="view" id="settings">
@@ -133,6 +133,53 @@
         <label style="display:flex;flex-direction:column;font-size:12px;font-weight:600;color:#5a6d65;">Valor (€)<input required name="amount" type="number" step="0.01" placeholder="0,00" style="margin-top:6px;padding:10px;border:1px solid #d4e3dc;border-radius:8px;font-size:14px;"></label>
         <label style="display:flex;flex-direction:column;font-size:12px;font-weight:600;color:#5a6d65;">Tipo<select name="type" style="margin-top:6px;padding:10px;border:1px solid #d4e3dc;border-radius:8px;font-size:14px;background:#fff;"><option value="expense">Despesa</option><option value="income">Receita</option><option value="transfer">Transferência</option></select></label>
         <label style="display:flex;flex-direction:column;font-size:12px;font-weight:600;color:#5a6d65;grid-column: 1 / -1;">Categoria<select name="category" style="margin-top:6px;padding:10px;border:1px solid #d4e3dc;border-radius:8px;font-size:14px;background:#fff;"><option>Alimentação</option><option>Casa</option><option>Transportes</option><option>Lazer</option><option>Outros</option></select></label>
+        <label class="recurrence-toggle-card" for="desktop-recurring" style="grid-column: 1 / -1;">
+          <div class="recurrence-toggle-info">
+            <span class="recurrence-icon"><i data-lucide="repeat" style="width:16px;height:16px;"></i></span>
+            <div>
+              <strong>Lançamento recorrente</strong>
+              <small>Repetir este valor todos os meses nas contas e projeções</small>
+            </div>
+          </div>
+          <span class="toggle-switch">
+            <input type="checkbox" id="desktop-recurring" name="isRecurring">
+            <span class="toggle-slider"></span>
+          </span>
+        </label>
+        <div class="projection-preview-card" id="desktop-projection-card" style="grid-column: 1 / -1;">
+          <div class="proj-preview-head">
+            <div>
+              <span class="proj-eyebrow">SIMULAÇÃO FUTURA</span>
+              <strong class="proj-title">Saúde financeira</strong>
+            </div>
+            <span class="health-badge neutral" id="desktop-health-badge">Sem base</span>
+          </div>
+          <div class="proj-horizon-row">
+            <span id="desktop-proj-base">Base fixa: € 0,00 rec. · € 0,00 desp.</span>
+            <div class="horizon-pills" id="desktop-horizon-pills">
+              <button type="button" data-months="3">3m</button>
+              <button type="button" class="active" data-months="6">6m</button>
+              <button type="button" data-months="12">12m</button>
+            </div>
+          </div>
+          <div class="proj-metrics-grid">
+            <div class="proj-metric-box">
+              <small>Sobra / mês</small>
+              <b id="desktop-proj-monthly">€ 0,00</b>
+              <span id="desktop-proj-monthly-delta">Sem alteração</span>
+            </div>
+            <div class="proj-metric-box">
+              <small id="desktop-proj-acc-label">Acumulado (6m)</small>
+              <b id="desktop-proj-acc">€ 0,00</b>
+              <span id="desktop-proj-rate">Margem: —</span>
+            </div>
+          </div>
+          <div class="proj-health-bar">
+            <div class="proj-health-track"><i id="desktop-proj-bar" style="width:0%"></i></div>
+            <div class="proj-health-scale"><span>Comprometimento das receitas fixas</span><b id="desktop-proj-commit">0%</b></div>
+          </div>
+          <p class="proj-preview-note" id="desktop-proj-note">Introduza um valor para simular o impacto nas suas finanças mensais e futuras.</p>
+        </div>
         <div style="grid-column: 1 / -1; font-size: 11px; color: #91a09b; text-align: center; margin-top: 4px; font-weight: normal;">
           * Faturas em moeda estrangeira são convertidas automaticamente usando a cotação oficial do dia da compra.
         </div>
@@ -142,13 +189,13 @@
   </div>
   <div class="modal-backdrop" id="bank-modal"><div class="entry-modal bank-modal"><button type="button" class="close" id="close-bank-modal">×</button><p class="section-label">OPEN BANKING</p><h2>Ligar conta bancária</h2><p class="modal-copy">Será encaminhado para o ambiente seguro do seu banco para autorizar a leitura de movimentos.</p><label style="display:block;margin:12px 0;text-align:left;font-size:13px;font-weight:600;color:var(--text-muted);">Banco<select id="bank-select" style="width:100%;padding:10px;margin-top:4px;border:1px solid #ddd;border-radius:8px;font-size:14px;"><option value="Caixa Geral de Depósitos">Caixa Geral de Depósitos</option><option value="Millennium BCP">Millennium BCP</option><option value="Santander Totta">Santander Totta</option><option value="Novo Banco">Novo Banco</option><option value="ActivoBank">ActivoBank</option><option value="Revolut">Revolut</option></select></label><div class="access-summary"><b>Permissões solicitadas:</b><span>✓ Consulta de saldo em tempo real</span><span>✓ Importação de movimentos</span><span>− Não permite realizar transferências ou pagamentos</span></div><button class="new-entry" id="continue-bank">Autorizar e Ligar Banco</button></div></div>
 
-  <div class="modal-backdrop" id="edit-modal"><form class="entry-modal" id="edit-form"><button type="button" class="close" id="close-edit-modal">×</button><p class="section-label">EDITAR LANÇAMENTO</p><h2>Atualizar movimento</h2><input type="hidden" id="edit-tx-id"><label>Descrição<input required id="edit-description" placeholder="Ex.: Mercado do bairro"></label><label>Valor (€)<input required id="edit-amount" type="number" step="0.01" placeholder="0,00"></label><label>Tipo<select id="edit-type"><option value="expense">Despesa</option><option value="income">Receita</option></select></label><label>Categoria<select id="edit-category"><option>Alimentação</option><option>Casa</option><option>Transportes</option><option>Lazer</option><option>Outros</option></select></label><button class="new-entry" type="submit">Guardar alterações</button></form></div>
+  <div class="modal-backdrop" id="edit-modal"><form class="entry-modal" id="edit-form"><button type="button" class="close" id="close-edit-modal">×</button><p class="section-label">EDITAR LANÇAMENTO</p><h2>Atualizar movimento</h2><input type="hidden" id="edit-tx-id"><label>Descrição<input required id="edit-description" placeholder="Ex.: Mercado do bairro"></label><label>Valor (€)<input required id="edit-amount" type="number" step="0.01" placeholder="0,00"></label><label>Tipo<select id="edit-type"><option value="expense">Despesa</option><option value="income">Receita</option></select></label><label>Categoria<select id="edit-category"><option>Alimentação</option><option>Casa</option><option>Transportes</option><option>Lazer</option><option>Outros</option></select></label><label class="recurrence-toggle-card compact" for="edit-recurring" style="margin:8px 0 12px;"><div class="recurrence-toggle-info"><span class="recurrence-icon"><i data-lucide="repeat" style="width:15px;height:15px;"></i></span><div><strong>Lançamento recorrente</strong><small>Repetir todos os meses</small></div></div><span class="toggle-switch"><input type="checkbox" id="edit-recurring"><span class="toggle-slider"></span></span></label><button class="new-entry" type="submit">Guardar alterações</button></form></div>
 
   <div class="toast" id="toast">Comprovativo analisado — lançamento pronto para confirmar.</div>
   <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-  <script src="api.js?v=11"></script>
-  <script src="dialog.js?v=11"></script>
-  <script src="app.js?v=11"></script>
+  <script src="api.js?v=12"></script>
+  <script src="dialog.js?v=12"></script>
+  <script src="app.js?v=12"></script>
 </body>
 
 </html>

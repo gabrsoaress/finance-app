@@ -244,7 +244,8 @@ app.get('/api/profile', authMiddleware, (req, res) => {
   res.status(200).json({
     id: req.user.id,
     email: req.user.email,
-    name: req.user.user_metadata?.name || ''
+    name: req.user.user_metadata?.name || '',
+    savingsGoal: req.user.user_metadata?.savings_goal ?? null
   });
 });
 
@@ -326,9 +327,123 @@ app.post('/api/budgets', authMiddleware, async (req, res) => {
   res.status(200).json(data[0] || data);
 });
 
+// --- RECORRÊNCIA & PROJEÇÕES ---
+const MONTH_LABELS_PT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+function isRecurringTx(t) {
+  return Boolean(
+    t && (
+      t.status === 'Recurring' ||
+      t.is_recurring === true ||
+      t.isRecurring === true
+    )
+  );
+}
+
+function getMonthKey(year, month) {
+  return year * 12 + (month - 1);
+}
+
+function getTxDateParts(t) {
+  const d = new Date(t.occurred_on || t.occurredOn || t.created_at || Date.now());
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth() + 1,
+    day: d.getDate(),
+    date: d
+  };
+}
+
+function getEffectiveTransactionsForMonth(txData, year, month) {
+  const targetKey = getMonthKey(year, month);
+  const lastDay = new Date(year, month, 0).getDate();
+  const result = [];
+
+  (txData || []).forEach(t => {
+    if (t.kind === 'transfer') return;
+    const parts = getTxDateParts(t);
+    const txKey = getMonthKey(parts.year, parts.month);
+    const recurring = isRecurringTx(t);
+
+    if (recurring) {
+      if (txKey <= targetKey) {
+        const clampedDay = Math.min(parts.day, lastDay);
+        const projectedDate = new Date(year, month - 1, clampedDay, parts.date.getHours(), parts.date.getMinutes());
+        result.push({
+          ...t,
+          isRecurring: true,
+          recurrence: 'monthly',
+          isProjected: txKey < targetKey,
+          effectiveDate: projectedDate.toISOString()
+        });
+      }
+    } else if (txKey === targetKey) {
+      result.push({
+        ...t,
+        isRecurring: false,
+        recurrence: null,
+        isProjected: false,
+        effectiveDate: t.occurred_on || t.created_at
+      });
+    }
+  });
+
+  return result;
+}
+
+function evaluateFinancialHealth(income, expenses) {
+  const net = income - expenses;
+  const savingsRate = income > 0 ? (net / income) * 100 : (expenses > 0 ? -100 : 0);
+  if (income <= 0 && expenses <= 0) {
+    return { status: 'neutral', label: 'Sem dados', savingsRate: 0 };
+  }
+  if (net < 0) {
+    return { status: 'critical', label: 'Crítica', savingsRate: Number(savingsRate.toFixed(1)) };
+  }
+  if (savingsRate >= 20) {
+    return { status: 'healthy', label: 'Saudável', savingsRate: Number(savingsRate.toFixed(1)) };
+  }
+  return { status: 'warning', label: 'Atenção', savingsRate: Number(savingsRate.toFixed(1)) };
+}
+
+function mapTransaction(t) {
+  const recurring = isRecurringTx(t);
+  return {
+    ...t,
+    categoryId: t.category_id,
+    category: t.category_name,
+    occurredOn: t.occurred_on,
+    isRecurring: recurring,
+    recurrence: recurring ? 'monthly' : null
+  };
+}
+
+async function resolveCategory(categoryId, categoryName) {
+  const isUuid = typeof categoryId === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(categoryId);
+  if (isUuid && categoryName) {
+    const { data } = await supabase
+      .from('categories')
+      .select('*')
+      .or(`id.eq.${categoryId},name.eq.${categoryName}`)
+      .limit(1)
+      .maybeSingle();
+    return data || null;
+  }
+  if (isUuid) {
+    const { data } = await supabase.from('categories').select('*').eq('id', categoryId).limit(1).maybeSingle();
+    return data || null;
+  }
+  if (categoryName) {
+    const { data } = await supabase.from('categories').select('*').eq('name', categoryName).limit(1).maybeSingle();
+    return data || null;
+  }
+  return null;
+}
+
 app.get('/api/dashboard', authMiddleware, async (req, res) => {
-  const year = parseInt(req.query.year) || new Date().getFullYear();
-  const month = parseInt(req.query.month) || (new Date().getMonth() + 1);
+  const now = new Date();
+  const year = parseInt(req.query.year) || now.getFullYear();
+  const month = parseInt(req.query.month) || (now.getMonth() + 1);
 
   const { data: txData, error } = await supabase
     .from('transactions')
@@ -337,16 +452,20 @@ app.get('/api/dashboard', authMiddleware, async (req, res) => {
     
   if (error) return res.status(500).json({ error: error.message });
   
-  const filteredTx = (txData || []).filter(t => {
-    const d = new Date(t.occurred_on || t.created_at);
-    return d.getFullYear() === year && (d.getMonth() + 1) === month;
-  });
+  const effectiveTx = getEffectiveTransactionsForMonth(txData, year, month);
+  const currentKey = getMonthKey(now.getFullYear(), now.getMonth() + 1);
+  const targetKey = getMonthKey(year, month);
 
-  const income = filteredTx.filter(t => t.kind === 'income').reduce((acc, t) => acc + Number(t.amount), 0);
-  const expenses = filteredTx.filter(t => t.kind === 'expense').reduce((acc, t) => acc + Number(t.amount), 0);
+  const income = effectiveTx.filter(t => t.kind === 'income').reduce((acc, t) => acc + Number(t.amount), 0);
+  const expenses = effectiveTx.filter(t => t.kind === 'expense').reduce((acc, t) => acc + Number(t.amount), 0);
+
+  const recurringIncome = effectiveTx.filter(t => t.kind === 'income' && t.isRecurring).reduce((acc, t) => acc + Number(t.amount), 0);
+  const recurringExpenses = effectiveTx.filter(t => t.kind === 'expense' && t.isRecurring).reduce((acc, t) => acc + Number(t.amount), 0);
+  const oneTimeIncome = income - recurringIncome;
+  const oneTimeExpenses = expenses - recurringExpenses;
 
   const byCatMap = {};
-  filteredTx.filter(t => t.kind === 'expense').forEach(t => {
+  effectiveTx.filter(t => t.kind === 'expense').forEach(t => {
     const name = t.category_name || 'Outros';
     byCatMap[name] = (byCatMap[name] || 0) + Number(t.amount);
   });
@@ -361,7 +480,90 @@ app.get('/api/dashboard', authMiddleware, async (req, res) => {
     income,
     expenses,
     savings: income - expenses,
+    recurringIncome,
+    recurringExpenses,
+    recurringNet: recurringIncome - recurringExpenses,
+    oneTimeIncome,
+    oneTimeExpenses,
+    hasRecurringProjection: effectiveTx.some(t => t.isProjected),
+    isFutureMonth: targetKey > currentKey,
+    transactionsCount: effectiveTx.length,
+    health: evaluateFinancialHealth(income, expenses),
     expensesByCategory
+  });
+});
+
+app.get('/api/projections', authMiddleware, async (req, res) => {
+  const now = new Date();
+  const baseYear = parseInt(req.query.year) || now.getFullYear();
+  const baseMonth = parseInt(req.query.month) || (now.getMonth() + 1);
+  const monthsCount = Math.min(24, Math.max(1, parseInt(req.query.months) || 12));
+
+  const { data: txData, error } = await supabase
+    .from('transactions')
+    .select('*')
+    .eq('user_id', req.user.id)
+    .order('occurred_on', { ascending: false });
+
+  if (error) return res.status(500).json({ error: error.message });
+
+  const allTx = txData || [];
+  const recurringItems = allTx.filter(isRecurringTx).map(mapTransaction);
+  const baseKey = getMonthKey(baseYear, baseMonth);
+
+  const timeline = [];
+  let cumulativeBalance = 0;
+
+  for (let i = 0; i < monthsCount; i++) {
+    const key = baseKey + i;
+    const year = Math.floor(key / 12);
+    const month = (key % 12) + 1;
+    const effectiveTx = getEffectiveTransactionsForMonth(allTx, year, month);
+
+    const income = effectiveTx.filter(t => t.kind === 'income').reduce((acc, t) => acc + Number(t.amount), 0);
+    const expenses = effectiveTx.filter(t => t.kind === 'expense').reduce((acc, t) => acc + Number(t.amount), 0);
+    const recurringIncome = effectiveTx.filter(t => t.kind === 'income' && t.isRecurring).reduce((acc, t) => acc + Number(t.amount), 0);
+    const recurringExpenses = effectiveTx.filter(t => t.kind === 'expense' && t.isRecurring).reduce((acc, t) => acc + Number(t.amount), 0);
+    const oneTimeIncome = income - recurringIncome;
+    const oneTimeExpenses = expenses - recurringExpenses;
+    const net = income - expenses;
+    cumulativeBalance += net;
+
+    timeline.push({
+      year,
+      month,
+      label: `${MONTH_LABELS_PT[month - 1]} ${year}`,
+      income,
+      expenses,
+      recurringIncome,
+      recurringExpenses,
+      oneTimeIncome,
+      oneTimeExpenses,
+      net,
+      cumulativeBalance,
+      health: evaluateFinancialHealth(income, expenses),
+      isCurrentMonth: i === 0,
+      isFutureMonth: i > 0
+    });
+  }
+
+  const monthlyRecurringIncome = recurringItems.filter(t => t.kind === 'income').reduce((acc, t) => acc + Number(t.amount), 0);
+  const monthlyRecurringExpenses = recurringItems.filter(t => t.kind === 'expense').reduce((acc, t) => acc + Number(t.amount), 0);
+  const monthlyRecurringNet = monthlyRecurringIncome - monthlyRecurringExpenses;
+
+  res.status(200).json({
+    basePeriod: { year: baseYear, month: baseMonth },
+    monthsCount,
+    recurringItems,
+    summary: {
+      monthlyRecurringIncome,
+      monthlyRecurringExpenses,
+      monthlyRecurringNet,
+      savingsGoal: req.user.user_metadata?.savings_goal ?? null,
+      health: evaluateFinancialHealth(monthlyRecurringIncome, monthlyRecurringExpenses)
+    },
+    currentMonth: timeline[0] || null,
+    timeline
   });
 });
 
@@ -374,28 +576,19 @@ app.get('/api/transactions', authMiddleware, async (req, res) => {
     
   if (error) return res.status(500).json({ error: error.message });
   
-  const mapped = (data || []).map(t => ({
-    ...t,
-    categoryId: t.category_id,
-    category: t.category_name,
-    occurredOn: t.occurred_on
-  }));
+  const mapped = (data || []).map(mapTransaction);
   
   res.status(200).json(mapped);
 });
 
 app.post('/api/transactions', authMiddleware, async (req, res) => {
   const body = req.body;
-  if (!body.description || !body.amount) {
+  if (!body.description || body.amount === undefined || body.amount === null || isNaN(parseFloat(body.amount))) {
     return res.status(400).json({ error: 'Descrição e valor são obrigatórios.' });
   }
 
-  const { data: catObj } = await supabase
-    .from('categories')
-    .select('*')
-    .or(`id.eq.${body.categoryId},name.eq.${body.category}`)
-    .limit(1)
-    .maybeSingle();
+  const catObj = await resolveCategory(body.categoryId, body.category);
+  const recurring = Boolean(body.isRecurring === true || body.is_recurring === true || body.recurrence === 'monthly');
 
   const { data, error } = await supabase
     .from('transactions')
@@ -405,7 +598,7 @@ app.post('/api/transactions', authMiddleware, async (req, res) => {
       amount: parseFloat(body.amount),
       kind: body.kind || 'expense',
       source: body.source || 'Manual',
-      status: 'Confirmed',
+      status: recurring ? 'Recurring' : 'Confirmed',
       occurred_on: body.occurredOn || new Date().toISOString(),
       category_id: catObj ? catObj.id : null,
       category_name: catObj ? catObj.name : (body.category || 'Outros')
@@ -414,35 +607,41 @@ app.post('/api/transactions', authMiddleware, async (req, res) => {
     .single();
 
   if (error) return res.status(500).json({ error: error.message });
-  res.status(201).json({ ...data, categoryId: data.category_id, category: data.category_name, occurredOn: data.occurred_on });
+  res.status(201).json(mapTransaction(data));
 });
 
 app.put('/api/transactions/:id', authMiddleware, async (req, res) => {
   const body = req.body;
   
-  const { data: catObj } = await supabase
-    .from('categories')
-    .select('*')
-    .or(`id.eq.${body.categoryId},name.eq.${body.category}`)
-    .limit(1)
-    .maybeSingle();
+  const catObj = await resolveCategory(body.categoryId, body.category);
+  const updatePayload = {};
+  if (body.description !== undefined) updatePayload.description = body.description.trim();
+  if (body.amount !== undefined) updatePayload.amount = parseFloat(body.amount);
+  if (body.kind !== undefined) updatePayload.kind = body.kind;
+  if (catObj) {
+    updatePayload.category_id = catObj.id;
+    updatePayload.category_name = catObj.name;
+  } else if (body.category !== undefined) {
+    updatePayload.category_name = body.category;
+  }
+  if (body.isRecurring !== undefined || body.is_recurring !== undefined || body.recurrence !== undefined) {
+    const recurring = Boolean(body.isRecurring === true || body.is_recurring === true || body.recurrence === 'monthly');
+    updatePayload.status = recurring ? 'Recurring' : 'Confirmed';
+  }
+  if (body.occurredOn !== undefined) {
+    updatePayload.occurred_on = body.occurredOn;
+  }
 
   const { data, error } = await supabase
     .from('transactions')
-    .update({
-      description: body.description?.trim(),
-      amount: body.amount !== undefined ? parseFloat(body.amount) : undefined,
-      kind: body.kind,
-      category_id: catObj ? catObj.id : undefined,
-      category_name: catObj ? catObj.name : body.category
-    })
+    .update(updatePayload)
     .eq('id', req.params.id)
     .eq('user_id', req.user.id)
     .select()
     .single();
     
   if (error || !data) return res.status(404).json({ error: 'Lançamento não encontrado ou erro ao atualizar.' });
-  res.status(200).json({ ...data, categoryId: data.category_id, category: data.category_name, occurredOn: data.occurred_on });
+  res.status(200).json(mapTransaction(data));
 });
 
 app.delete('/api/transactions/:id', authMiddleware, async (req, res) => {
@@ -586,17 +785,18 @@ app.post('/api/categories', authMiddleware, async (req, res) => {
 });
 
 app.get('/api/planning', authMiddleware, async (req, res) => {
-  const year = parseInt(req.query.year) || new Date().getFullYear();
-  const month = parseInt(req.query.month) || (new Date().getMonth() + 1);
+  const now = new Date();
+  const year = parseInt(req.query.year) || now.getFullYear();
+  const month = parseInt(req.query.month) || (now.getMonth() + 1);
 
   const { data: txData } = await supabase
     .from('transactions')
-    .select('amount, category_name')
-    .eq('user_id', req.user.id)
-    .eq('kind', 'expense');
+    .select('*')
+    .eq('user_id', req.user.id);
     
+  const effectiveTx = getEffectiveTransactionsForMonth(txData, year, month);
   const spentMap = {};
-  (txData || []).forEach(t => {
+  effectiveTx.filter(t => t.kind === 'expense').forEach(t => {
     const catName = t.category_name || 'Outros';
     spentMap[catName] = (spentMap[catName] || 0) + Number(t.amount);
   });

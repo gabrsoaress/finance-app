@@ -1,5 +1,75 @@
 let currentMobileTransactions = [];
 let currentMobileFilter = 'all';
+let currentMobileProjections = null;
+let currentManualHorizon = 6;
+let currentReportHorizon = 6;
+let selectedMobileYear = new Date().getFullYear();
+let selectedMobileMonth = new Date().getMonth() + 1;
+
+const MOBILE_MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+const MOBILE_MONTH_SHORT = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+
+function formatEuro(val) {
+  return `€ ${Number(val || 0).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function evaluateLocalHealth(income, expenses) {
+  const net = income - expenses;
+  const savingsRate = income > 0 ? (net / income) * 100 : (expenses > 0 ? -100 : 0);
+  if (income <= 0 && expenses <= 0) {
+    return { status: 'neutral', label: 'Sem base', savingsRate: 0 };
+  }
+  if (net < 0) {
+    return { status: 'critical', label: 'Crítica', savingsRate };
+  }
+  if (savingsRate >= 20) {
+    return { status: 'healthy', label: 'Saudável', savingsRate };
+  }
+  return { status: 'warning', label: 'Atenção', savingsRate };
+}
+
+function getRecurringTotalsFromState() {
+  if (currentMobileProjections && currentMobileProjections.summary) {
+    return {
+      recIncome: Number(currentMobileProjections.summary.monthlyRecurringIncome || 0),
+      recExpenses: Number(currentMobileProjections.summary.monthlyRecurringExpenses || 0)
+    };
+  }
+  const recs = currentMobileTransactions.filter(t => t.isRecurring || t.status === 'Recurring');
+  return {
+    recIncome: recs.filter(t => t.kind === 'income').reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    recExpenses: recs.filter(t => t.kind === 'expense').reduce((acc, t) => acc + Number(t.amount || 0), 0)
+  };
+}
+
+function populateMobileMonthSelector() {
+  const sel = document.getElementById('mobile-month-selector');
+  if (!sel) return;
+  const now = new Date();
+  const baseKey = now.getFullYear() * 12 + now.getMonth();
+  const options = [];
+  for (let offset = -3; offset <= 12; offset++) {
+    const key = baseKey + offset;
+    const y = Math.floor(key / 12);
+    const m = (key % 12) + 1;
+    const tag = offset === 0 ? ' (Atual)' : (offset > 0 ? ' (Projeção)' : '');
+    options.push(`<option value="${y}-${String(m).padStart(2, '0')}">${MOBILE_MONTH_SHORT[m - 1]} ${y}${tag}</option>`);
+  }
+  sel.innerHTML = options.join('');
+  sel.value = `${selectedMobileYear}-${String(selectedMobileMonth).padStart(2, '0')}`;
+  updateHomePeriodLabel();
+}
+
+function updateHomePeriodLabel() {
+  const label = document.getElementById('home-period-label');
+  if (!label) return;
+  const now = new Date();
+  const curKey = now.getFullYear() * 12 + now.getMonth();
+  const selKey = selectedMobileYear * 12 + (selectedMobileMonth - 1);
+  if (selKey === curKey) label.textContent = 'ESTE MÊS';
+  else if (selKey > curKey) label.textContent = 'PROJEÇÃO FUTURA';
+  else label.textContent = 'HISTÓRICO';
+}
 
 function formatMobileAmount(amount, type) {
   const val = Number(amount).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -17,12 +87,14 @@ function formatMobileDate(dateStr, source) {
 
 function mobileTransactionRowMarkup(t) {
   const isIncome = t.kind === 'income';
+  const isRecurring = Boolean(t.isRecurring || t.status === 'Recurring');
   const icon = isIncome ? '↗' : '↘';
   const amountStr = formatMobileAmount(t.amount, t.kind);
+  const recBadge = isRecurring ? `<span class="recurring-badge">↻ Mensal</span>` : '';
   return `<article class="mobile-transaction ${t.kind}" data-id="${t.id}">
     <span class="trans-icon" style="${isIncome ? 'background:#e4f2e8;color:#278260' : 'background:#fbede5;color:#d87657'}">${icon}</span>
     <div class="tx-desc">
-      <strong>${t.description}</strong>
+      <strong>${t.description}${recBadge}</strong>
       <small>${formatMobileDate(t.occurredOn, t.source)}</small>
     </div>
     <b class="${t.kind}">${amountStr}</b>
@@ -37,14 +109,216 @@ function mobileTransactionRowMarkup(t) {
   </article>`;
 }
 
+function updateManualProjectionPreview() {
+  const amountEl = document.getElementById('manual-amount');
+  const kindEl = document.getElementById('manual-kind');
+  const recEl = document.getElementById('manual-recurring');
+  const badgeEl = document.getElementById('manual-health-badge');
+  const baseEl = document.getElementById('manual-proj-base');
+  const monthlyEl = document.getElementById('manual-proj-monthly');
+  const deltaEl = document.getElementById('manual-proj-monthly-delta');
+  const accLabelEl = document.getElementById('manual-proj-acc-label');
+  const accEl = document.getElementById('manual-proj-acc');
+  const rateEl = document.getElementById('manual-proj-rate');
+  const barEl = document.getElementById('manual-proj-bar');
+  const commitEl = document.getElementById('manual-proj-commit');
+  const noteEl = document.getElementById('manual-proj-note');
+
+  if (!badgeEl || !monthlyEl) return;
+
+  const { recIncome, recExpenses } = getRecurringTotalsFromState();
+  const baseNet = recIncome - recExpenses;
+  const amount = Math.max(0, parseFloat(amountEl?.value) || 0);
+  const kind = kindEl?.value || 'expense';
+  const isRecurring = Boolean(recEl?.checked);
+  const months = currentManualHorizon;
+
+  if (baseEl) {
+    baseEl.textContent = `Base fixa: ${formatEuro(recIncome)} rec. · ${formatEuro(recExpenses)} desp.`;
+  }
+  if (accLabelEl) accLabelEl.textContent = `Acumulado (${months}m)`;
+
+  let simIncome = recIncome;
+  let simExpenses = recExpenses;
+  let accTotal = baseNet * months;
+  let thisMonthNet = baseNet;
+
+  if (amount > 0) {
+    if (isRecurring) {
+      if (kind === 'income') simIncome += amount;
+      else simExpenses += amount;
+      const simNet = simIncome - simExpenses;
+      thisMonthNet = simNet;
+      accTotal = simNet * months;
+    } else {
+      const signed = kind === 'income' ? amount : -amount;
+      thisMonthNet = baseNet + signed;
+      accTotal = (baseNet * months) + signed;
+    }
+  }
+
+  const simMonthlyNet = simIncome - simExpenses;
+  const health = evaluateLocalHealth(simIncome, simExpenses);
+  const commitPct = simIncome > 0 ? Math.round((simExpenses / simIncome) * 100) : (simExpenses > 0 ? 100 : 0);
+
+  badgeEl.className = `health-badge ${health.status}`;
+  badgeEl.textContent = health.label;
+
+  monthlyEl.textContent = formatEuro(isRecurring ? simMonthlyNet : thisMonthNet);
+  monthlyEl.style.color = (isRecurring ? simMonthlyNet : thisMonthNet) < 0 ? '#b91c1c' : '#0a1d16';
+
+  if (deltaEl) {
+    if (amount <= 0) {
+      deltaEl.textContent = 'Sem alteração';
+    } else if (isRecurring) {
+      const diff = kind === 'income' ? amount : -amount;
+      deltaEl.textContent = `${diff >= 0 ? '+' : ''}${formatEuro(diff)} / mês`;
+    } else {
+      deltaEl.textContent = `Só este mês (depois ${formatEuro(baseNet)}/mês)`;
+    }
+  }
+
+  if (accEl) {
+    accEl.textContent = formatEuro(accTotal);
+    accEl.style.color = accTotal < 0 ? '#b91c1c' : '#197a57';
+  }
+  if (rateEl) {
+    rateEl.textContent = simIncome > 0 ? `Margem: ${health.savingsRate.toFixed(0)}%` : 'Margem: —';
+  }
+  if (barEl) {
+    barEl.style.width = `${Math.max(0, Math.min(100, commitPct))}%`;
+    barEl.className = health.status === 'critical' ? 'critical' : (health.status === 'warning' ? 'warning' : '');
+  }
+  if (commitEl) commitEl.textContent = `${Math.min(999, commitPct)}%`;
+
+  if (noteEl) {
+    if (simIncome <= 0 && simExpenses <= 0) {
+      noteEl.textContent = 'Ainda não tem receitas recorrentes registadas. Ative "Lançamento recorrente" numa receita (ex.: salário) para ativar projeções futuras.';
+    } else if (amount <= 0) {
+      noteEl.textContent = `Com as suas recorrências atuais, a sobra estimada é ${formatEuro(baseNet)}/mês (${formatEuro(baseNet * months)} em ${months} meses).`;
+    } else if (isRecurring && kind === 'income') {
+      noteEl.textContent = `Ótimo! Esta receita fixa aumenta a sua margem para ${formatEuro(simMonthlyNet)}/mês e totaliza ${formatEuro(accTotal)} em ${months} meses.`;
+    } else if (isRecurring && kind === 'expense') {
+      if (simMonthlyNet < 0) {
+        noteEl.textContent = `Atenção: com esta despesa recorrente, o seu orçamento mensal fica negativo em ${formatEuro(simMonthlyNet)} (${formatEuro(accTotal)} em ${months} meses).`;
+      } else if (health.status === 'warning') {
+        noteEl.textContent = `Com esta despesa recorrente, sobram ${formatEuro(simMonthlyNet)}/mês (margem de ${health.savingsRate.toFixed(0)}%, abaixo dos 20% ideais). Em ${months} meses: ${formatEuro(accTotal)}.`;
+      } else {
+        noteEl.textContent = `Saúde financeira saudável: sobram ${formatEuro(simMonthlyNet)}/mês (${health.savingsRate.toFixed(0)}% de margem). Em ${months} meses acumula ${formatEuro(accTotal)}.`;
+      }
+    } else if (kind === 'expense') {
+      if (thisMonthNet < 0) {
+        noteEl.textContent = `Esta despesa pontual deixa este mês em ${formatEuro(thisMonthNet)}. Nos próximos meses retoma a base fixa de ${formatEuro(baseNet)}/mês.`;
+      } else {
+        noteEl.textContent = `Despesa pontual: reduz o saldo deste mês para ${formatEuro(thisMonthNet)}. Nos meses seguintes mantém ${formatEuro(baseNet)}/mês.`;
+      }
+    } else {
+      noteEl.textContent = `Receita pontual: eleva o saldo deste mês para ${formatEuro(thisMonthNet)}. Acumulado em ${months} meses: ${formatEuro(accTotal)}.`;
+    }
+  }
+}
+
+function updateModalProjectionPreview() {
+  const form = document.getElementById('mobile-entry-form');
+  const badgeEl = document.getElementById('modal-health-badge');
+  const noteEl = document.getElementById('modal-proj-note');
+  if (!form || !badgeEl || !noteEl) return;
+
+  const { recIncome, recExpenses } = getRecurringTotalsFromState();
+  const baseNet = recIncome - recExpenses;
+  const amount = Math.max(0, parseFloat(form.querySelector('[name="amount"]')?.value) || 0);
+  const kind = form.querySelector('[name="type"]')?.value || 'expense';
+  const isRecurring = Boolean(form.querySelector('[name="isRecurring"]')?.checked);
+
+  let simIncome = recIncome;
+  let simExpenses = recExpenses;
+  if (amount > 0 && isRecurring) {
+    if (kind === 'income') simIncome += amount;
+    else simExpenses += amount;
+  }
+  const health = evaluateLocalHealth(simIncome, simExpenses);
+  badgeEl.className = `health-badge ${health.status}`;
+  badgeEl.textContent = health.label;
+
+  if (amount <= 0) {
+    noteEl.textContent = `Base fixa atual: ${formatEuro(baseNet)}/mês (${formatEuro(recIncome)} rec. − ${formatEuro(recExpenses)} desp.).`;
+  } else if (isRecurring) {
+    const newNet = simIncome - simExpenses;
+    noteEl.textContent = `Com esta recorrência: ${formatEuro(newNet)}/mês (${formatEuro(newNet * 6)} em 6 meses).`;
+  } else {
+    const signed = kind === 'income' ? amount : -amount;
+    noteEl.textContent = `Este mês: ${formatEuro(baseNet + signed)} · Meses seguintes: ${formatEuro(baseNet)}/mês.`;
+  }
+}
+
+function renderMobileProjections(proj) {
+  const netEl = document.getElementById('mob-proj-net');
+  const healthEl = document.getElementById('mob-proj-health');
+  const incEl = document.getElementById('mob-proj-rec-inc');
+  const expEl = document.getElementById('mob-proj-rec-exp');
+  const listEl = document.getElementById('mobile-recurring-list');
+  const timelineEl = document.getElementById('mobile-projection-timeline');
+
+  if (!netEl || !timelineEl) return;
+
+  if (!proj || proj.error || !proj.summary) {
+    if (listEl) listEl.innerHTML = '<p class="empty-muted">Sem dados de projeção.</p>';
+    timelineEl.innerHTML = '<p class="empty-muted">Sem dados de projeção.</p>';
+    return;
+  }
+
+  const s = proj.summary;
+  netEl.textContent = `${formatEuro(s.monthlyRecurringNet)} / mês`;
+  netEl.style.color = s.monthlyRecurringNet < 0 ? '#b91c1c' : '#0a1d16';
+  if (healthEl && s.health) {
+    healthEl.className = `health-badge ${s.health.status}`;
+    healthEl.textContent = s.health.label;
+  }
+  if (incEl) incEl.textContent = formatEuro(s.monthlyRecurringIncome);
+  if (expEl) expEl.textContent = formatEuro(s.monthlyRecurringExpenses);
+
+  if (listEl) {
+    const items = proj.recurringItems || [];
+    listEl.innerHTML = items.length ? items.map(t => {
+      const isInc = t.kind === 'income';
+      return `<div class="recurring-mini-item">
+        <div>
+          <strong>${t.description}</strong>
+          <small>${t.category || 'Outros'} · Todos os meses</small>
+        </div>
+        <b class="${t.kind}">${isInc ? '+' : '-'} ${formatEuro(t.amount)}</b>
+      </div>`;
+    }).join('') : '<p class="empty-muted">Ainda sem lançamentos recorrentes. Ative a opção "Lançamento recorrente" ao adicionar um movimento.</p>';
+  }
+
+  const timeline = proj.timeline || [];
+  timelineEl.innerHTML = timeline.map(m => {
+    const netClass = m.net >= 0 ? 'pos' : 'neg';
+    const accClass = m.cumulativeBalance >= 0 ? 'pos' : 'neg';
+    return `<div class="timeline-month-row ${m.isCurrentMonth ? 'current' : ''}">
+      <div class="timeline-month-top">
+        <strong>${m.label}${m.isCurrentMonth ? ' · Atual' : ''}</strong>
+        <span class="health-badge ${m.health?.status || 'neutral'}">${m.health?.label || '—'}</span>
+      </div>
+      <div class="timeline-month-values">
+        <div>Receitas<b>${formatEuro(m.income)}</b></div>
+        <div>Despesas<b>${formatEuro(m.expenses)}</b></div>
+        <div>Saldo<b class="${netClass}">${m.net >= 0 ? '+' : ''}${formatEuro(m.net)}</b></div>
+        <div>Acum.<b class="${accClass}">${formatEuro(m.cumulativeBalance)}</b></div>
+      </div>
+    </div>`;
+  }).join('') || '<p class="empty-muted">Sem meses para projetar.</p>';
+}
+
 async function loadMobileData() {
   const auth = localStorage.getItem('auth_user');
   if (!auth) return;
   try {
-    let [transactions, dash, budgets] = await Promise.all([
+    let [transactions, dash, budgets, projections] = await Promise.all([
       ApiService.getTransactions(),
-      ApiService.getDashboard(),
-      ApiService.getPlanning()
+      ApiService.getDashboard(selectedMobileYear, selectedMobileMonth),
+      ApiService.getPlanning(selectedMobileYear, selectedMobileMonth),
+      ApiService.getProjections(currentReportHorizon)
     ]);
     if (dash && (dash.error === 'Não autorizado.' || dash.status === 401)) {
       if (localStorage.getItem('auth_user')) {
@@ -55,9 +329,23 @@ async function loadMobileData() {
       return;
     }
     if (!Array.isArray(transactions)) transactions = [];
-    if (!dash || dash.error) dash = { income: 0, expenses: 0, savings: 0, expensesByCategory: [] };
+    if (!dash || dash.error) dash = { income: 0, expenses: 0, savings: 0, expensesByCategory: [], recurringIncome: 0, recurringExpenses: 0 };
     if (!Array.isArray(budgets)) budgets = [];
     currentMobileTransactions = transactions;
+    currentMobileProjections = (projections && !projections.error) ? projections : null;
+
+    const incSub = document.getElementById('home-income-sub');
+    const expSub = document.getElementById('home-expenses-sub');
+    if (incSub) {
+      incSub.textContent = dash.recurringIncome > 0 ? `Fixo: ${formatEuro(dash.recurringIncome)}` : 'Sem fixas';
+    }
+    if (expSub) {
+      expSub.textContent = dash.recurringExpenses > 0 ? `Fixo: ${formatEuro(dash.recurringExpenses)}` : 'Sem fixas';
+    }
+    updateHomePeriodLabel();
+    updateManualProjectionPreview();
+    updateModalProjectionPreview();
+    renderMobileProjections(currentMobileProjections);
 
     // 1. Atualizar Saldo e Estatísticas do Início
     const balanceElem = document.getElementById('balance-value');
@@ -186,6 +474,10 @@ function switchMobilePage(page) {
   document.querySelectorAll('.bottom-nav button').forEach(nav => {
     nav.classList.toggle('active', nav.dataset.page === page);
   });
+  if (page === 'add') {
+    updateManualProjectionPreview();
+    if (typeof lucide !== 'undefined') lucide.createIcons();
+  }
   window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
@@ -250,9 +542,16 @@ const menuModal = document.getElementById('mobile-menu-modal');
 
 document.getElementById('mobile-filter-btn')?.addEventListener('click', () => {
   entryModal?.classList.add('show');
+  updateModalProjectionPreview();
 });
-document.getElementById('quick-add-manual-btn')?.addEventListener('click', () => entryModal?.classList.add('show'));
-document.getElementById('tx-add-manual-btn')?.addEventListener('click', () => entryModal?.classList.add('show'));
+document.getElementById('quick-add-manual-btn')?.addEventListener('click', () => {
+  entryModal?.classList.add('show');
+  updateModalProjectionPreview();
+});
+document.getElementById('tx-add-manual-btn')?.addEventListener('click', () => {
+  entryModal?.classList.add('show');
+  updateModalProjectionPreview();
+});
 document.getElementById('close-entry-modal')?.addEventListener('click', () => entryModal?.classList.remove('show'));
 
 document.getElementById('close-edit-modal')?.addEventListener('click', () => editModal?.classList.remove('show'));
@@ -307,8 +606,9 @@ async function handleCreateSubmit(e, form) {
   const amount = parseFloat(form.querySelector('[name="amount"]')?.value || form.querySelector('#manual-amount')?.value);
   const kind = form.querySelector('[name="type"]')?.value || form.querySelector('#manual-kind')?.value || 'expense';
   const category = form.querySelector('[name="category"]')?.value || form.querySelector('#manual-cat')?.value || 'Outros';
+  const isRecurring = Boolean(form.querySelector('[name="isRecurring"]')?.checked || form.querySelector('#manual-recurring')?.checked);
 
-  if (!desc || !amount) return;
+  if (!desc || isNaN(amount) || amount <= 0) return;
 
   try {
     await ApiService.createTransaction({
@@ -316,13 +616,17 @@ async function handleCreateSubmit(e, form) {
       amount,
       kind,
       category,
+      isRecurring,
+      recurrence: isRecurring ? 'monthly' : null,
       source: 'Mobile',
       occurredOn: new Date().toISOString()
     });
     await loadMobileData();
     entryModal?.classList.remove('show');
     form.reset();
-    showMobileToast('Lançamento guardado com sucesso.');
+    updateManualProjectionPreview();
+    updateModalProjectionPreview();
+    showMobileToast(isRecurring ? 'Lançamento recorrente guardado (todos os meses).' : 'Lançamento guardado com sucesso.');
     switchMobilePage('transactions');
   } catch (err) {
     showMobileToast('Erro ao guardar lançamento.');
@@ -358,7 +662,7 @@ window.openMobileViewModal = function(id) {
   document.getElementById('mobile-view-date').textContent = formatMobileDate(t.occurredOn, t.source);
   document.getElementById('mobile-view-cat').textContent = t.category || 'Outros';
   document.getElementById('mobile-view-source').textContent = t.source || 'Manual';
-  document.getElementById('mobile-view-status').textContent = t.status || 'Confirmado';
+  document.getElementById('mobile-view-status').textContent = (t.isRecurring || t.status === 'Recurring') ? 'Recorrente · Mensal' : (t.status || 'Confirmado');
   
   const fileContainer = document.getElementById('mobile-view-file-container');
   const img = document.getElementById('mobile-view-image');
@@ -401,17 +705,22 @@ window.openMobileEditModal = function(id) {
   document.getElementById('mobile-edit-amount').value = t.amount;
   document.getElementById('mobile-edit-kind').value = t.kind;
   document.getElementById('mobile-edit-cat').value = t.category || 'Outros';
+  const editRec = document.getElementById('mobile-edit-recurring');
+  if (editRec) editRec.checked = Boolean(t.isRecurring || t.status === 'Recurring');
   editModal?.classList.add('show');
 }
 
 document.getElementById('mobile-edit-form')?.addEventListener('submit', async (e) => {
   e.preventDefault();
   const id = document.getElementById('mobile-edit-id').value;
+  const isRecurring = Boolean(document.getElementById('mobile-edit-recurring')?.checked);
   const updates = {
     description: document.getElementById('mobile-edit-desc').value,
     amount: parseFloat(document.getElementById('mobile-edit-amount').value),
     kind: document.getElementById('mobile-edit-kind').value,
-    category: document.getElementById('mobile-edit-cat').value
+    category: document.getElementById('mobile-edit-cat').value,
+    isRecurring,
+    recurrence: isRecurring ? 'monthly' : null
   };
   try {
     await ApiService.updateTransaction(id, updates);
@@ -517,6 +826,7 @@ mobileFileInput?.addEventListener('change', async () => {
         if (manualAmount && res.amount) manualAmount.value = parseFloat(res.amount).toFixed(2);
         if (manualKind && res.kind) manualKind.value = res.kind;
         if (manualCat && res.category) manualCat.value = res.category;
+        updateManualProjectionPreview();
         
       } catch (err) {
         if (uploadText) {
@@ -693,7 +1003,50 @@ if (savedAuthUserStr) {
 
 document.addEventListener('DOMContentLoaded', () => {
   renderMobileCurrentDate();
+  populateMobileMonthSelector();
   loadMobileData();
+
+  document.getElementById('mobile-month-selector')?.addEventListener('change', (e) => {
+    const [y, m] = e.target.value.split('-');
+    selectedMobileYear = parseInt(y, 10);
+    selectedMobileMonth = parseInt(m, 10);
+    loadMobileData();
+  });
+
+  ['manual-amount', 'manual-kind', 'manual-recurring'].forEach(id => {
+    document.getElementById(id)?.addEventListener('input', updateManualProjectionPreview);
+    document.getElementById(id)?.addEventListener('change', updateManualProjectionPreview);
+  });
+
+  document.querySelectorAll('#manual-horizon-pills button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#manual-horizon-pills button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentManualHorizon = parseInt(btn.dataset.months, 10) || 6;
+      updateManualProjectionPreview();
+    });
+  });
+
+  document.querySelectorAll('#mobile-proj-horizon button').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('#mobile-proj-horizon button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentReportHorizon = parseInt(btn.dataset.months, 10) || 6;
+      try {
+        const projections = await ApiService.getProjections(currentReportHorizon);
+        if (projections && !projections.error) {
+          currentMobileProjections = projections;
+          renderMobileProjections(currentMobileProjections);
+        }
+      } catch (e) {}
+    });
+  });
+
+  const mobileEntryForm = document.getElementById('mobile-entry-form');
+  if (mobileEntryForm) {
+    mobileEntryForm.addEventListener('input', updateModalProjectionPreview);
+    mobileEntryForm.addEventListener('change', updateModalProjectionPreview);
+  }
 
   // Report Cards Accordion Logic
   document.querySelectorAll('.mobile-report-cards article').forEach(card => {

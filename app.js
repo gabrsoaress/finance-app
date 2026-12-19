@@ -1,4 +1,196 @@
 let currentTransactions = [];
+let currentProjections = null;
+let currentDesktopHorizon = 6;
+let currentDesktopReportHorizon = 6;
+
+const DESKTOP_MONTH_NAMES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
+
+function populateDesktopPeriodSelectors() {
+  const now = new Date();
+  const baseKey = now.getFullYear() * 12 + now.getMonth();
+  const optionsHtml = [];
+  for (let offset = -3; offset <= 12; offset++) {
+    const key = baseKey + offset;
+    const y = Math.floor(key / 12);
+    const m = (key % 12) + 1;
+    const tag = offset === 0 ? ' (Atual)' : (offset > 0 ? ' (Projeção)' : '');
+    const val = `${y}-${String(m).padStart(2, '0')}`;
+    optionsHtml.push(`<option value="${val}"${offset === 0 ? ' selected' : ''}>${DESKTOP_MONTH_NAMES[m - 1]} ${y}${tag}</option>`);
+  }
+  const joined = optionsHtml.join('');
+  ['dashboard-period', 'transactions-period'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.innerHTML = joined;
+      el.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    }
+  });
+}
+
+function evaluateDesktopHealth(income, expenses) {
+  const net = income - expenses;
+  const savingsRate = income > 0 ? (net / income) * 100 : (expenses > 0 ? -100 : 0);
+  if (income <= 0 && expenses <= 0) return { status: 'neutral', label: 'Sem base', savingsRate: 0 };
+  if (net < 0) return { status: 'critical', label: 'Crítica', savingsRate };
+  if (savingsRate >= 20) return { status: 'healthy', label: 'Saudável', savingsRate };
+  return { status: 'warning', label: 'Atenção', savingsRate };
+}
+
+function getDesktopRecurringTotals() {
+  if (currentProjections && currentProjections.summary) {
+    return {
+      recIncome: Number(currentProjections.summary.monthlyRecurringIncome || 0),
+      recExpenses: Number(currentProjections.summary.monthlyRecurringExpenses || 0)
+    };
+  }
+  const recs = currentTransactions.filter(t => t.isRecurring || t.status === 'Recurring');
+  return {
+    recIncome: recs.filter(t => t.kind === 'income').reduce((acc, t) => acc + Number(t.amount || 0), 0),
+    recExpenses: recs.filter(t => t.kind === 'expense').reduce((acc, t) => acc + Number(t.amount || 0), 0)
+  };
+}
+
+function updateDesktopProjectionPreview() {
+  const form = document.getElementById('entry-form');
+  const badgeEl = document.getElementById('desktop-health-badge');
+  const baseEl = document.getElementById('desktop-proj-base');
+  const monthlyEl = document.getElementById('desktop-proj-monthly');
+  const deltaEl = document.getElementById('desktop-proj-monthly-delta');
+  const accLabelEl = document.getElementById('desktop-proj-acc-label');
+  const accEl = document.getElementById('desktop-proj-acc');
+  const rateEl = document.getElementById('desktop-proj-rate');
+  const barEl = document.getElementById('desktop-proj-bar');
+  const commitEl = document.getElementById('desktop-proj-commit');
+  const noteEl = document.getElementById('desktop-proj-note');
+
+  if (!form || !badgeEl || !monthlyEl) return;
+
+  const { recIncome, recExpenses } = getDesktopRecurringTotals();
+  const baseNet = recIncome - recExpenses;
+  const amount = Math.max(0, parseFloat(form.elements['amount']?.value) || 0);
+  const kind = form.elements['type']?.value || 'expense';
+  const isRecurring = Boolean(document.getElementById('desktop-recurring')?.checked);
+  const months = currentDesktopHorizon;
+
+  if (baseEl) baseEl.textContent = `Base fixa: ${money(recIncome)} rec. · ${money(recExpenses)} desp.`;
+  if (accLabelEl) accLabelEl.textContent = `Acumulado (${months}m)`;
+
+  let simIncome = recIncome;
+  let simExpenses = recExpenses;
+  let accTotal = baseNet * months;
+  let thisMonthNet = baseNet;
+
+  if (amount > 0 && kind !== 'transfer') {
+    if (isRecurring) {
+      if (kind === 'income') simIncome += amount;
+      else simExpenses += amount;
+      const simNet = simIncome - simExpenses;
+      thisMonthNet = simNet;
+      accTotal = simNet * months;
+    } else {
+      const signed = kind === 'income' ? amount : -amount;
+      thisMonthNet = baseNet + signed;
+      accTotal = (baseNet * months) + signed;
+    }
+  }
+
+  const simMonthlyNet = simIncome - simExpenses;
+  const health = evaluateDesktopHealth(simIncome, simExpenses);
+  const commitPct = simIncome > 0 ? Math.round((simExpenses / simIncome) * 100) : (simExpenses > 0 ? 100 : 0);
+
+  badgeEl.className = `health-badge ${health.status}`;
+  badgeEl.textContent = health.label;
+  monthlyEl.textContent = money(isRecurring ? simMonthlyNet : thisMonthNet);
+  monthlyEl.style.color = (isRecurring ? simMonthlyNet : thisMonthNet) < 0 ? '#b91c1c' : '#0a1d16';
+
+  if (deltaEl) {
+    if (amount <= 0 || kind === 'transfer') {
+      deltaEl.textContent = 'Sem alteração';
+    } else if (isRecurring) {
+      const diff = kind === 'income' ? amount : -amount;
+      deltaEl.textContent = `${diff >= 0 ? '+' : ''}${money(diff)} / mês`;
+    } else {
+      deltaEl.textContent = `Só este mês (depois ${money(baseNet)}/mês)`;
+    }
+  }
+  if (accEl) {
+    accEl.textContent = money(accTotal);
+    accEl.style.color = accTotal < 0 ? '#b91c1c' : '#197a57';
+  }
+  if (rateEl) rateEl.textContent = simIncome > 0 ? `Margem: ${health.savingsRate.toFixed(0)}%` : 'Margem: —';
+  if (barEl) {
+    barEl.style.width = `${Math.max(0, Math.min(100, commitPct))}%`;
+    barEl.className = health.status === 'critical' ? 'critical' : (health.status === 'warning' ? 'warning' : '');
+  }
+  if (commitEl) commitEl.textContent = `${Math.min(999, commitPct)}%`;
+
+  if (noteEl) {
+    if (simIncome <= 0 && simExpenses <= 0) {
+      noteEl.textContent = 'Ainda não tem receitas recorrentes registadas. Ative "Lançamento recorrente" numa receita para projeções futuras.';
+    } else if (amount <= 0 || kind === 'transfer') {
+      noteEl.textContent = `Com as suas recorrências atuais, a sobra estimada é ${money(baseNet)}/mês (${money(baseNet * months)} em ${months} meses).`;
+    } else if (isRecurring && kind === 'income') {
+      noteEl.textContent = `Aumenta a sua margem fixa para ${money(simMonthlyNet)}/mês (${money(accTotal)} em ${months} meses).`;
+    } else if (isRecurring && kind === 'expense') {
+      if (simMonthlyNet < 0) {
+        noteEl.textContent = `Atenção: com esta despesa recorrente, o orçamento mensal fica negativo em ${money(simMonthlyNet)} (${money(accTotal)} em ${months} meses).`;
+      } else if (health.status === 'warning') {
+        noteEl.textContent = `Sobram ${money(simMonthlyNet)}/mês (margem de ${health.savingsRate.toFixed(0)}%, abaixo dos 20% ideais). Em ${months} meses: ${money(accTotal)}.`;
+      } else {
+        noteEl.textContent = `Saúde financeira saudável: sobram ${money(simMonthlyNet)}/mês (${health.savingsRate.toFixed(0)}% de margem). Em ${months} meses: ${money(accTotal)}.`;
+      }
+    } else if (kind === 'expense') {
+      noteEl.textContent = `Despesa pontual: reduz este mês para ${money(thisMonthNet)}. Nos próximos meses retoma ${money(baseNet)}/mês.`;
+    } else {
+      noteEl.textContent = `Receita pontual: eleva este mês para ${money(thisMonthNet)}. Acumulado em ${months} meses: ${money(accTotal)}.`;
+    }
+  }
+}
+
+function renderDesktopProjections(proj) {
+  const container = document.getElementById('desktop-projections-content');
+  if (!container) return;
+  if (!proj || proj.error || !proj.summary) {
+    container.innerHTML = '<p style="color:#8a9993;font-size:12px;">Sem dados de projeção.</p>';
+    return;
+  }
+  const s = proj.summary;
+  const h = s.health || { status: 'neutral', label: 'Sem dados', savingsRate: 0 };
+  const items = proj.recurringItems || [];
+  const timeline = proj.timeline || [];
+
+  const stripHtml = `<div class="proj-summary-strip">
+    <div class="proj-metric-box"><small>Receitas fixas / mês</small><b style="color:#197a57;">${money(s.monthlyRecurringIncome)}</b></div>
+    <div class="proj-metric-box"><small>Despesas fixas / mês</small><b style="color:#c94a2e;">${money(s.monthlyRecurringExpenses)}</b></div>
+    <div class="proj-metric-box"><small>Sobra mensal fixa</small><b style="color:${s.monthlyRecurringNet < 0 ? '#b91c1c' : '#0a1d16'};">${money(s.monthlyRecurringNet)}</b></div>
+    <div class="proj-metric-box"><small>Saúde financeira</small><span class="health-badge ${h.status}" style="display:inline-block;margin-top:4px;">${h.label} (${h.savingsRate.toFixed(0)}%)</span></div>
+  </div>`;
+
+  const recListHtml = items.length ? `<div style="margin:12px 0;">
+    <p class="section-label" style="margin-bottom:8px;">LANÇAMENTOS RECORRENTES ATIVOS (${items.length})</p>
+    <div style="display:flex;flex-wrap:wrap;gap:8px;">
+      ${items.map(t => `<span style="background:#f7faf8;border:1px solid #d4e3dc;border-radius:999px;padding:6px 12px;font-size:12px;color:#17372d;">
+        <b>${t.description}</b> · <span style="font-family:'DM Mono',monospace;color:${t.kind === 'income' ? '#197a57' : '#c94a2e'};">${t.kind === 'income' ? '+' : '-'}${money(t.amount)}/mês</span>
+      </span>`).join('')}
+    </div>
+  </div>` : '<p style="color:#8a9993;font-size:12px;margin:10px 0;">Ainda sem lançamentos recorrentes. Ative a opção "Lançamento recorrente" ao adicionar um movimento.</p>';
+
+  const tableHtml = `<div style="overflow-x:auto;"><table class="proj-table">
+    <thead><tr><th>Mês</th><th>Receitas</th><th>Despesas</th><th>Saldo do mês</th><th>Acumulado</th><th>Saúde</th></tr></thead>
+    <tbody>
+      ${timeline.map(m => `<tr class="${m.isCurrentMonth ? 'current-row' : ''}">
+        <td>${m.label}${m.isCurrentMonth ? ' (Atual)' : ''}</td>
+        <td>${money(m.income)}</td>
+        <td>${money(m.expenses)}</td>
+        <td class="${m.net >= 0 ? 'pos' : 'neg'}">${m.net >= 0 ? '+' : ''}${money(m.net)}</td>
+        <td class="${m.cumulativeBalance >= 0 ? 'pos' : 'neg'}">${money(m.cumulativeBalance)}</td>
+        <td><span class="health-badge ${m.health?.status || 'neutral'}">${m.health?.label || '—'}</span></td>
+      </tr>`).join('')}
+    </tbody>
+  </table></div>`;
+
+  container.innerHTML = stripHtml + recListHtml + tableHtml;
+}
 
 function formatAmount(amount, type) {
   const val = Number(amount).toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -26,11 +218,13 @@ function row(t) {
   const formattedAmount = formatAmount(t.amount, t.kind);
   const note = formatDateNote(t.occurredOn, t.source);
   const icon = getIcon(t.kind);
+  const isRecurring = Boolean(t.isRecurring || t.status === 'Recurring');
+  const recBadge = isRecurring ? `<span class="recurring-badge">↻ Mensal</span>` : '';
   return `<div class="transaction-row ${t.kind}" data-id="${t.id}">
     <div class="category-icon">${icon}</div>
-    <div><strong>${t.description}</strong><small>${note}</small></div>
+    <div><strong>${t.description}${recBadge}</strong><small>${note}</small></div>
     <span>${t.category || 'Outros'}</span>
-    <span class="status">Confirmado</span>
+    <span class="status">${isRecurring ? 'Recorrente' : 'Confirmado'}</span>
     <b class="amount ${t.kind}">${formattedAmount}</b>
     <div class="tx-actions">
       <button class="tx-menu-btn" data-txid="${t.id}" title="Opções">⋮</button>
@@ -97,6 +291,8 @@ function openEditModal(id) {
   document.getElementById('edit-amount').value = t.amount;
   document.getElementById('edit-type').value = t.kind;
   document.getElementById('edit-category').value = t.category || 'Outros';
+  const editRec = document.getElementById('edit-recurring');
+  if (editRec) editRec.checked = Boolean(t.isRecurring || t.status === 'Recurring');
   document.getElementById('edit-modal').classList.add('show');
   document.querySelectorAll('.tx-menu.open').forEach(m => m.classList.remove('open'));
 }
@@ -123,11 +319,14 @@ document.getElementById('edit-modal')?.addEventListener('click', e => {
 document.getElementById('edit-form')?.addEventListener('submit', async e => {
   e.preventDefault();
   const id = document.getElementById('edit-tx-id').value;
+  const isRecurring = Boolean(document.getElementById('edit-recurring')?.checked);
   const updates = {
     description: document.getElementById('edit-description').value,
     amount: parseFloat(document.getElementById('edit-amount').value),
     kind: document.getElementById('edit-type').value,
-    category: document.getElementById('edit-category').value
+    category: document.getElementById('edit-category').value,
+    isRecurring,
+    recurrence: isRecurring ? 'monthly' : null
   };
   try {
     await ApiService.updateTransaction(id, updates);
@@ -168,17 +367,22 @@ async function renderDashboard(year = 2026, month = 9) {
     const cards = document.querySelectorAll('.metric-card');
     if (cards[0]) {
       cards[0].querySelector('strong').textContent = money(dash.savings);
-      cards[0].querySelector('p').innerHTML = `<i></i><span>${txs.length} lançamentos no banco</span>`;
+      const countText = dash.hasRecurringProjection
+        ? `${dash.transactionsCount || txs.length} lançamentos (inclui recorrências)`
+        : `${dash.transactionsCount || txs.length} lançamentos no mês`;
+      cards[0].querySelector('p').innerHTML = `<i></i><span>${countText}</span>`;
     }
     if (cards[1]) {
       cards[1].querySelector('strong').textContent = money(dash.income);
-      cards[1].querySelector('p').innerHTML = `<span>${txs.filter(t => t.kind === 'income').length} receitas</span>`;
+      const recIncNote = dash.recurringIncome > 0 ? `fixo: ${money(dash.recurringIncome)}` : `${txs.filter(t => t.kind === 'income').length} receitas`;
+      cards[1].querySelector('p').innerHTML = `<span>${recIncNote}</span>`;
       const bars = cards[1].querySelector('.mini-bars');
       if (bars) bars.innerHTML = byDayBars(txs, 'income').map(h => `<i style="height:${h}px"></i>`).join('');
     }
     if (cards[2]) {
       cards[2].querySelector('strong').textContent = money(dash.expenses);
-      cards[2].querySelector('p').innerHTML = `<span>${txs.filter(t => t.kind === 'expense').length} despesas</span>`;
+      const recExpNote = dash.recurringExpenses > 0 ? `fixo: ${money(dash.recurringExpenses)}` : `${txs.filter(t => t.kind === 'expense').length} despesas`;
+      cards[2].querySelector('p').innerHTML = `<span>${recExpNote}</span>`;
       const ctx = cards[2].querySelector('#expenseLineChart');
       if (ctx) renderExpenseChart(ctx, txs);
     }
@@ -477,9 +681,17 @@ async function renderTransactions(year = 2026, month = 9) {
 }
 
 async function renderReports() {
-  let [dash, txs] = await Promise.all([ApiService.getDashboard(), ApiService.getTransactions()]);
+  const now = new Date();
+  let [dash, txs, projections] = await Promise.all([
+    ApiService.getDashboard(now.getFullYear(), now.getMonth() + 1),
+    ApiService.getTransactions(),
+    ApiService.getProjections(currentDesktopReportHorizon)
+  ]);
   if (!Array.isArray(txs)) txs = [];
   if (!dash || dash.error) dash = { income: 0, expenses: 0, savings: 0, expensesByCategory: [] };
+  currentProjections = (projections && !projections.error) ? projections : null;
+  renderDesktopProjections(currentProjections);
+  updateDesktopProjectionPreview();
   
   const reports = document.querySelector('#reports');
   if (!reports) return;
@@ -638,10 +850,11 @@ async function loadAllData() {
   const auth = localStorage.getItem('auth_user');
   if (!auth) return;
   
+  const now = new Date();
   // Obter o valor atual do filtro se existir
   const periodSelect = document.getElementById('dashboard-period');
-  let year = 2026;
-  let month = 9;
+  let year = now.getFullYear();
+  let month = now.getMonth() + 1;
   if (periodSelect && periodSelect.value) {
     const [y, m] = periodSelect.value.split('-');
     year = parseInt(y, 10);
@@ -688,6 +901,8 @@ document.querySelectorAll('[data-view]').forEach(button => button.addEventListen
 }));
 
 document.addEventListener('DOMContentLoaded', () => {
+  populateDesktopPeriodSelectors();
+
   const periodSelect = document.getElementById('dashboard-period');
   if (periodSelect) {
     periodSelect.addEventListener('change', async (e) => {
@@ -695,6 +910,36 @@ document.addEventListener('DOMContentLoaded', () => {
       await renderDashboard(parseInt(y, 10), parseInt(m, 10));
     });
   }
+
+  const desktopEntryForm = document.getElementById('entry-form');
+  if (desktopEntryForm) {
+    desktopEntryForm.addEventListener('input', updateDesktopProjectionPreview);
+    desktopEntryForm.addEventListener('change', updateDesktopProjectionPreview);
+  }
+
+  document.querySelectorAll('#desktop-horizon-pills button').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#desktop-horizon-pills button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentDesktopHorizon = parseInt(btn.dataset.months, 10) || 6;
+      updateDesktopProjectionPreview();
+    });
+  });
+
+  document.querySelectorAll('#desktop-proj-horizon button').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      document.querySelectorAll('#desktop-proj-horizon button').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      currentDesktopReportHorizon = parseInt(btn.dataset.months, 10) || 6;
+      try {
+        const projections = await ApiService.getProjections(currentDesktopReportHorizon);
+        if (projections && !projections.error) {
+          currentProjections = projections;
+          renderDesktopProjections(currentProjections);
+        }
+      } catch (e) {}
+    });
+  });
 
   // Filtros de transações
   const txPeriodSelect = document.getElementById('transactions-period');
@@ -726,7 +971,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
 // Modais
 const modal = document.getElementById('modal');
-['new-entry', 'new-entry-alt'].forEach(id => document.getElementById(id)?.addEventListener('click', () => modal.classList.add('show')));
+['new-entry', 'new-entry-alt'].forEach(id => document.getElementById(id)?.addEventListener('click', () => {
+  modal.classList.add('show');
+  updateDesktopProjectionPreview();
+  if (typeof lucide !== 'undefined') lucide.createIcons();
+}));
 const closeBtn = document.getElementById('close-modal');
 if (closeBtn) closeBtn.onclick = () => modal.classList.remove('show');
 modal?.addEventListener('click', e => { if (e.target === modal) modal.classList.remove('show'); });
@@ -818,6 +1067,7 @@ if (aiSection && entryForm && aiFileInput) {
         }
         
         showToast('Documento analisado com sucesso! Confirme os dados antes de guardar.');
+        updateDesktopProjectionPreview();
       } catch (err) {
         showToast('Ocorreu um erro na IA ao ler o documento.');
       } finally {
@@ -833,11 +1083,14 @@ if (aiSection && entryForm && aiFileInput) {
 document.getElementById('entry-form')?.addEventListener('submit', async e => {
   e.preventDefault();
   const form = new FormData(e.target);
+  const isRecurring = Boolean(document.getElementById('desktop-recurring')?.checked);
   const newTx = {
     description: form.get('description'),
     amount: parseFloat(form.get('amount')),
     kind: form.get('type') || 'expense',
     category: form.get('category'),
+    isRecurring,
+    recurrence: isRecurring ? 'monthly' : null,
     source: 'Manual',
     occurredOn: new Date().toISOString()
   };
@@ -846,8 +1099,9 @@ document.getElementById('entry-form')?.addEventListener('submit', async e => {
     await ApiService.createTransaction(newTx);
     await loadAllData();
     modal.classList.remove('show');
-    showToast('Lançamento guardado com sucesso no servidor.');
+    showToast(isRecurring ? 'Lançamento recorrente guardado (todos os meses).' : 'Lançamento guardado com sucesso no servidor.');
     e.target.reset();
+    updateDesktopProjectionPreview();
   } catch (err) {
     showToast('Erro ao guardar lançamento na API.');
   }
